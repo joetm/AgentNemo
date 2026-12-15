@@ -12,6 +12,7 @@
 #include "nautilus-directory.h"
 #include "nautilus-disk-usage-scanner.h"
 #include "nautilus-global-preferences.h"
+#include "nautilus-transition-bin.h"
 #include "nautilus-treemap-layout.h"
 #include "nautilus-view.h"
 
@@ -34,6 +35,8 @@ typedef struct
     const char *name;
     graphene_rect_t rect;
     graphene_rect_t *child_rects; /* NULL if the children aren't shown */
+    graphene_rect_t from_rect; /* Where it moves from, during animations */
+    gboolean is_new; /* It wasn't there before the animation */
 } Tile;
 
 /**
@@ -58,6 +61,8 @@ struct _NautilusDiskUsageView
     NautilusDiskUsageNode *others; /* What is in the folder but isn't shown */
 
     GPtrArray *tiles; /* Largest first */
+    /* NautilusViewItem (or NULL) -> graphene_rect_t, for animations */
+    GHashTable *previous_rects;
     guint64 total_size;
     gboolean has_unmeasured_folders;
 
@@ -166,6 +171,10 @@ struct _NautilusTreemap
      * is expected to be 0, like it is for children of list items. */
     GtkWidget *anchor;
     graphene_rect_t anchor_rect;
+
+    /* For tiles moving to their place. Finished unless it's below 1. */
+    AdwAnimation *animation;
+    double progress;
 };
 
 G_DEFINE_FINAL_TYPE (NautilusTreemap, nautilus_treemap, GTK_TYPE_WIDGET)
@@ -267,6 +276,84 @@ find_tile_for_item (NautilusDiskUsageView *self,
     return NULL;
 }
 
+/* Where to draw the tile now, which is different from its final place if there
+ * is an ongoing animation. */
+static void
+get_drawn_rect (NautilusTreemap *self,
+                Tile            *tile,
+                graphene_rect_t *rect)
+{
+    graphene_rect_interpolate (&tile->from_rect, &tile->rect, self->progress, rect);
+}
+
+/* Moves something inside of the tile along with it. */
+static void
+get_drawn_child_rect (const graphene_rect_t *tile_rect,
+                      const graphene_rect_t *drawn_rect,
+                      const graphene_rect_t *child_rect,
+                      graphene_rect_t       *rect)
+{
+    double scale_x = drawn_rect->size.width / tile_rect->size.width;
+    double scale_y = drawn_rect->size.height / tile_rect->size.height;
+
+    *rect = GRAPHENE_RECT_INIT (drawn_rect->origin.x + (child_rect->origin.x - tile_rect->origin.x) * scale_x,
+                                drawn_rect->origin.y + (child_rect->origin.y - tile_rect->origin.y) * scale_y,
+                                child_rect->size.width * scale_x,
+                                child_rect->size.height * scale_y);
+}
+
+static void
+on_animation_value (double   value,
+                    gpointer user_data)
+{
+    NautilusTreemap *self = NAUTILUS_TREEMAP (user_data);
+
+    self->progress = value;
+    gtk_widget_queue_draw (GTK_WIDGET (self));
+}
+
+/* Call after changing the tiles, to move them from where they were. */
+static void
+animate_tiles (NautilusTreemap *self)
+{
+    NautilusDiskUsageView *view = self->view;
+    gboolean has_changes = FALSE;
+
+    adw_animation_pause (self->animation);
+    self->progress = 1;
+
+    if (!nautilus_transitions_enabled (GTK_WIDGET (self)))
+    {
+        return;
+    }
+
+    for (guint i = 0; i < view->tiles->len; i++)
+    {
+        Tile *tile = g_ptr_array_index (view->tiles, i);
+        graphene_rect_t *previous_rect = g_hash_table_lookup (view->previous_rects, tile->item);
+
+        if (previous_rect != NULL)
+        {
+            tile->from_rect = *previous_rect;
+        }
+        else
+        {
+            /* Grow in place */
+            tile->is_new = TRUE;
+            graphene_rect_inset_r (&tile->rect,
+                                   tile->rect.size.width * 0.15, tile->rect.size.height * 0.15,
+                                   &tile->from_rect);
+        }
+        has_changes |= !graphene_rect_equal (&tile->from_rect, &tile->rect);
+    }
+
+    if (has_changes)
+    {
+        self->progress = 0;
+        adw_animation_play (self->animation);
+    }
+}
+
 static PangoLayout *
 create_tile_layout (GtkWidget  *widget,
                     const char *name,
@@ -335,6 +422,7 @@ layout_tiles (NautilusTreemap *self)
         double children_size = 0;
 
         tile->rect = rects[i];
+        tile->from_rect = rects[i];
         g_clear_pointer (&tile->child_rects, g_free);
 
         inner = GRAPHENE_RECT_INIT (tile->rect.origin.x + TILE_PADDING,
@@ -444,26 +532,36 @@ nautilus_treemap_snapshot (GtkWidget   *widget,
         Tile *tile = g_ptr_array_index (view->tiles, i);
         gboolean is_selected;
         gboolean is_cursor;
+        gboolean is_fading_in = tile->is_new && self->progress < 1;
+        graphene_rect_t rect;
 
         if (!is_tile_visible (tile))
         {
             continue;
         }
 
+        get_drawn_rect (self, tile, &rect);
+        if (is_fading_in)
+        {
+            gtk_snapshot_push_opacity (snapshot, self->progress);
+        }
+
         is_selected = is_tile_selected (view, tile);
 
         /* The selection color goes below the children, to not change theirs. */
-        draw_tile (widget, snapshot, &tile->rect, tile->node->category, tile->name, tile->node->size,
+        draw_tile (widget, snapshot, &rect, tile->node->category, tile->name, tile->node->size,
                    line_height, tile->child_rects != NULL, is_selected ? &selection_color : NULL);
 
         for (guint j = 0; tile->child_rects != NULL && j < tile->node->children->len; j++)
         {
             NautilusDiskUsageNode *child = g_ptr_array_index (tile->node->children, j);
+            graphene_rect_t child_rect;
 
             if (tile->child_rects[j].size.width >= MIN_VISIBLE_SIZE &&
                 tile->child_rects[j].size.height >= MIN_VISIBLE_SIZE)
             {
-                draw_tile (widget, snapshot, &tile->child_rects[j], child->category,
+                get_drawn_child_rect (&tile->rect, &rect, &tile->child_rects[j], &child_rect);
+                draw_tile (widget, snapshot, &child_rect, child->category,
                            child->name, child->size, line_height, FALSE, NULL);
             }
         }
@@ -474,11 +572,16 @@ nautilus_treemap_snapshot (GtkWidget   *widget,
             GskRoundedRect outline;
             graphene_rect_t inset;
 
-            graphene_rect_inset_r (&tile->rect, TILE_GAP / 2, TILE_GAP / 2, &inset);
+            graphene_rect_inset_r (&rect, TILE_GAP / 2, TILE_GAP / 2, &inset);
             gsk_rounded_rect_init_from_rect (&outline, &inset, TILE_RADIUS);
             gtk_snapshot_append_border (snapshot, &outline,
                                         (float[4]) { 2, 2, 2, 2 },
                                         (GdkRGBA[4]) { accent, accent, accent, accent });
+        }
+
+        if (is_fading_in)
+        {
+            gtk_snapshot_pop (snapshot);
         }
     }
 }
@@ -504,6 +607,9 @@ nautilus_treemap_size_allocate (GtkWidget *widget,
     NautilusTreemap *self = NAUTILUS_TREEMAP (widget);
     Tile *tile;
 
+    /* Follow changes of size without delay. */
+    adw_animation_pause (self->animation);
+    self->progress = 1;
     layout_tiles (self);
 
     tile = self->view != NULL ? find_tile_for_item (self->view, self->cursor) : NULL;
@@ -878,6 +984,11 @@ nautilus_treemap_dispose (GObject *object)
 {
     NautilusTreemap *self = NAUTILUS_TREEMAP (object);
 
+    if (self->animation != NULL)
+    {
+        adw_animation_pause (self->animation);
+        g_clear_object (&self->animation);
+    }
     g_clear_object (&self->cursor);
     g_clear_pointer (&self->anchor, gtk_widget_unparent);
 
@@ -912,6 +1023,10 @@ nautilus_treemap_init (NautilusTreemap *self)
     gtk_accessible_update_property (GTK_ACCESSIBLE (self),
                                     GTK_ACCESSIBLE_PROPERTY_LABEL, _("Disk usage"),
                                     -1);
+
+    self->progress = 1;
+    self->animation = adw_timed_animation_new (GTK_WIDGET (self), 0, 1, 320,
+                                               adw_callback_animation_target_new (on_animation_value, self, NULL));
 
     self->anchor = adw_bin_new ();
     adw_bin_set_child (ADW_BIN (self->anchor), adw_bin_new ());
@@ -949,6 +1064,35 @@ compare_tiles (gconstpointer a,
     }
 
     return g_strcmp0 (tile_a->name, tile_b->name);
+}
+
+static void
+unref_item (gpointer item)
+{
+    g_clear_object (&item);
+}
+
+/* Removes the tiles, remembering where they were to animate the next ones. */
+static void
+clear_tiles (NautilusDiskUsageView *self)
+{
+    if (self->tiles->len == 0)
+    {
+        return;
+    }
+
+    g_hash_table_remove_all (self->previous_rects);
+    for (guint i = 0; self->treemap != NULL && i < self->tiles->len; i++)
+    {
+        Tile *tile = g_ptr_array_index (self->tiles, i);
+        graphene_rect_t *rect = g_new (graphene_rect_t, 1);
+
+        get_drawn_rect (self->treemap, tile, rect);
+        g_hash_table_insert (self->previous_rects,
+                             tile->item != NULL ? g_object_ref (tile->item) : NULL,
+                             rect);
+    }
+    g_ptr_array_set_size (self->tiles, 0);
 }
 
 static void
@@ -1014,7 +1158,7 @@ on_node_measured (const char            *path,
     if (path == NULL)
     {
         /* Not expected to be there already, but the tiles would reference it. */
-        g_ptr_array_set_size (self->tiles, 0);
+        clear_tiles (self);
         g_clear_pointer (&self->others, nautilus_disk_usage_node_free);
         self->others = node;
     }
@@ -1024,7 +1168,7 @@ on_node_measured (const char            *path,
 
         if (g_hash_table_contains (self->nodes, uri))
         {
-            g_ptr_array_set_size (self->tiles, 0);
+            clear_tiles (self);
         }
         g_hash_table_insert (self->nodes, g_steal_pointer (&uri), node);
         self->n_pending -= MIN (self->n_pending, 1);
@@ -1083,7 +1227,7 @@ refresh (gpointer user_data)
     self->refresh_id = 0;
     self->total_size = 0;
     self->has_unmeasured_folders = FALSE;
-    g_ptr_array_set_size (self->tiles, 0);
+    clear_tiles (self);
 
     for (guint i = 0; i < n_items; i++)
     {
@@ -1150,6 +1294,7 @@ refresh (gpointer user_data)
 
     update_summary (self);
     layout_tiles (self->treemap);
+    animate_tiles (self->treemap);
     gtk_widget_queue_draw (GTK_WIDGET (self->treemap));
 }
 
@@ -1170,7 +1315,8 @@ reset (NautilusDiskUsageView *self)
     g_clear_object (&self->cancellable);
     g_clear_handle_id (&self->refresh_id, g_source_remove);
 
-    g_ptr_array_set_size (self->tiles, 0);
+    clear_tiles (self);
+    g_hash_table_remove_all (self->previous_rects);
     g_hash_table_remove_all (self->nodes);
     g_clear_pointer (&self->others, nautilus_disk_usage_node_free);
     self->total_size = 0;
@@ -1351,6 +1497,7 @@ nautilus_disk_usage_view_finalize (GObject *object)
     NautilusDiskUsageView *self = NAUTILUS_DISK_USAGE_VIEW (object);
 
     g_ptr_array_unref (self->tiles);
+    g_hash_table_unref (self->previous_rects);
     g_hash_table_unref (self->nodes);
     g_free (self->directory_path);
 
@@ -1389,6 +1536,7 @@ nautilus_disk_usage_view_init (NautilusDiskUsageView *self)
     gtk_widget_add_css_class (GTK_WIDGET (self), "nautilus-disk-usage-view");
 
     self->tiles = g_ptr_array_new_with_free_func ((GDestroyNotify) tile_free);
+    self->previous_rects = g_hash_table_new_full (NULL, NULL, unref_item, g_free);
     self->nodes = g_hash_table_new_full (g_str_hash, g_str_equal, g_free,
                                          (GDestroyNotify) nautilus_disk_usage_node_free);
 

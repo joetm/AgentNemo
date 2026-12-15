@@ -39,10 +39,19 @@
             </child>
           </object>
         </child>
-        <!-- Experimental (AgentNemo): see nautilus-window-transparency.c -->
+        <!-- AgentNemo. For the (experimental) transparency, see nautilus-window-transparency.c -->
         <child>
           <object class="AdwPreferencesGroup">
             <property name="title" translatable="yes">Appearance</property>
+            <child>
+              <object class="AdwSwitchRow" id="smooth_transitions_row">
+                <property name="title" translatable="yes">S_mooth Transitions</property>
+                <property name="subtitle" translatable="yes">Animate opening folders and switching views</property>
+                <property name="subtitle_lines">0</property>
+                <property name="title_lines">0</property>
+                <property name="use_underline">True</property>
+              </object>
+            </child>
             <child>
               <object class="AdwSwitchRow" id="transparent_background_row">
                 <property name="title" translatable="yes">_Transparent Background</property>

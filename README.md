@@ -15,6 +15,8 @@ Ubuntu. Please don't report its issues to them.
 - **Disk usage**: click the disk space panel to see what takes up the space in
   the current folder. It goes away when leaving the folder.
 - **Text size** setting in the main menu, and more zoom levels.
+- **Smooth transitions** between folders and views. Off by default, see the
+  preferences.
 - **Transparent window background** (experimental), in the preferences.
 
 | Shortcut | Action |

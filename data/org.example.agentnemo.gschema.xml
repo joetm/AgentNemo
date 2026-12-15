@@ -232,6 +232,11 @@
       <default>240</default>
       <summary>Width of each column in the columns view</summary>
     </key>
+    <key type="b" name="smooth-transitions">
+      <default>false</default>
+      <summary>Smooth transitions</summary>
+      <description>If set to true, changes of folder and view are animated, unless animations are disabled in the system.</description>
+    </key>
     <!-- AgentNemo: app-wide text size, see src/nautilus-font-scale.c -->
     <key type="d" name="font-scale">
       <range min="0.7" max="1.6"/>

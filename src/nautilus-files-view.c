@@ -63,6 +63,7 @@
 #include "nautilus-grid-view.h"
 #include "nautilus-columns-view.h"
 #include "nautilus-disk-usage-view.h"
+#include "nautilus-transition-bin.h"
 #include "nautilus-icon-info.h"
 #include "nautilus-icon-names.h"
 #include "nautilus-list-base.h"
@@ -159,6 +160,8 @@ typedef struct
     /* Main components */
     GtkWidget *overlay;
     NautilusListBase *list_base;
+    NautilusTransitionBin *transition_bin; /* Contains list_base */
+    guint transition_idle_id;
 
     NautilusWindowSlot *slot;
     NautilusDirectory *directory;
@@ -3426,6 +3429,7 @@ nautilus_files_view_dispose (GObject *object)
     remove_update_status_idle_callback (view);
 
     g_clear_handle_id (&priv->search_transition_timeout_id, g_source_remove);
+    g_clear_handle_id (&priv->transition_idle_id, g_source_remove);
 
     if (priv->display_selection_idle_id != 0)
     {
@@ -3889,6 +3893,108 @@ real_check_empty_states (NautilusFilesView *view)
 }
 
 static void
+run_transition (gpointer user_data)
+{
+    NautilusFilesView *self = NAUTILUS_FILES_VIEW (user_data);
+    NautilusFilesViewPrivate *priv = nautilus_files_view_get_instance_private (self);
+
+    priv->transition_idle_id = 0;
+    nautilus_transition_bin_run (priv->transition_bin);
+}
+
+/* Not right away, because when leaving the disk usage by opening a folder, the
+ * change of view is followed by the change of location. They should look like a
+ * single one. */
+static void
+schedule_transition (NautilusFilesView *self)
+{
+    NautilusFilesViewPrivate *priv = nautilus_files_view_get_instance_private (self);
+
+    if (priv->transition_idle_id == 0)
+    {
+        priv->transition_idle_id = g_idle_add_once (run_transition, self);
+    }
+}
+
+/* Makes transitions zoom into the selected item, if it can be seen. */
+static void
+set_transition_origin (NautilusFilesView *self)
+{
+    NautilusFilesViewPrivate *priv = nautilus_files_view_get_instance_private (self);
+    g_autolist (NautilusFile) selection = nautilus_view_get_selection (NAUTILUS_VIEW (self));
+    NautilusViewItem *item = NULL;
+    GtkWidget *item_ui = NULL;
+    graphene_rect_t bounds;
+
+    if (selection != NULL && selection->next == NULL)
+    {
+        item = nautilus_view_model_get_item_for_file (priv->model, selection->data);
+    }
+    if (item != NULL)
+    {
+        item_ui = nautilus_view_item_get_item_ui (item);
+    }
+
+    if (item_ui != NULL && gtk_widget_get_mapped (item_ui) &&
+        gtk_widget_compute_bounds (item_ui, GTK_WIDGET (priv->transition_bin), &bounds))
+    {
+        nautilus_transition_bin_set_origin (priv->transition_bin, &bounds);
+    }
+}
+
+static void
+prepare_location_transition (NautilusFilesView *self,
+                             NautilusDirectory *directory)
+{
+    NautilusFilesViewPrivate *priv = nautilus_files_view_get_instance_private (self);
+    g_autoptr (GFile) new_location = nautilus_directory_get_location (directory);
+    g_autolist (NautilusFile) selection = NULL;
+    g_autoptr (GFile) selected_location = NULL;
+    NautilusTransition transition = NAUTILUS_TRANSITION_CROSSFADE;
+
+    g_clear_handle_id (&priv->transition_idle_id, g_source_remove);
+
+    if (priv->location == NULL || g_file_equal (priv->location, new_location) ||
+        NAUTILUS_IS_SEARCH_DIRECTORY (directory) ||
+        NAUTILUS_IS_SEARCH_DIRECTORY (priv->directory))
+    {
+        /* Search results should show up as soon as possible. */
+        nautilus_transition_bin_prepare (priv->transition_bin, NAUTILUS_TRANSITION_NONE);
+        return;
+    }
+
+    /* In the columns view what is on screen stays mostly the same. */
+    if (!NAUTILUS_IS_COLUMNS_VIEW (priv->list_base))
+    {
+        if (g_file_has_prefix (new_location, priv->location))
+        {
+            transition = NAUTILUS_TRANSITION_ZOOM_IN;
+        }
+        else if (g_file_has_prefix (priv->location, new_location))
+        {
+            transition = NAUTILUS_TRANSITION_ZOOM_OUT;
+        }
+    }
+
+    nautilus_transition_bin_prepare (priv->transition_bin, transition);
+
+    selection = nautilus_view_get_selection (NAUTILUS_VIEW (self));
+    if (selection != NULL)
+    {
+        selected_location = nautilus_file_get_location (selection->data);
+    }
+    if (transition == NAUTILUS_TRANSITION_ZOOM_IN && selected_location != NULL &&
+        g_file_equal (selected_location, new_location))
+    {
+        set_transition_origin (self);
+    }
+    else
+    {
+        nautilus_transition_bin_set_origin (priv->transition_bin, NULL);
+    }
+}
+
+static void
 done_loading (NautilusFilesView *view,
               gboolean           all_files_seen)
 {
@@ -3938,6 +4044,7 @@ done_loading (NautilusFilesView *view,
     if (!priv->in_destruction)
     {
         nautilus_files_view_check_empty_states (view);
+        schedule_transition (view);
     }
 }
 
@@ -8774,6 +8881,8 @@ load_directory (NautilusFilesView *view,
         search_transition_schedule_delayed_signals (view);
     }
 
+    prepare_location_transition (view, directory);
+
     emit_clear (view);
 
     priv->loading = TRUE;
@@ -9729,6 +9838,9 @@ nautilus_files_view_init (NautilusFilesView *view)
     g_type_ensure (NAUTILUS_TYPE_FLOATING_BAR);
     gtk_widget_init_template (GTK_WIDGET (view));
 
+    priv->transition_bin = nautilus_transition_bin_new ();
+    gtk_overlay_set_child (GTK_OVERLAY (priv->overlay), GTK_WIDGET (priv->transition_bin));
+
     g_signal_connect (priv->floating_bar,
                       "stop",
                       G_CALLBACK (floating_bar_stop_cb),
@@ -9889,7 +10001,7 @@ create_inner_view (NautilusFilesView *self,
         }
     }
 
-    gtk_overlay_set_child (GTK_OVERLAY (priv->overlay), GTK_WIDGET (priv->list_base));
+    adw_bin_set_child (ADW_BIN (priv->transition_bin), GTK_WIDGET (priv->list_base));
 }
 
 void
@@ -9898,11 +10010,14 @@ nautilus_files_view_change (NautilusFilesView *self,
 {
     NautilusFilesViewPrivate *priv = nautilus_files_view_get_instance_private (self);
 
+    nautilus_transition_bin_prepare (priv->transition_bin, NAUTILUS_TRANSITION_CROSSFADE);
+    set_transition_origin (self);
+
     /* Prepare empty page for reuse. It's not destroyed because we own it. */
     gtk_widget_unparent (priv->empty_view_page);
 
-    /* Destroy existing inner view (which is owned by the overlay) */
-    gtk_overlay_set_child (GTK_OVERLAY (priv->overlay), NULL);
+    /* Destroy existing inner view (which is owned by the bin) */
+    adw_bin_set_child (ADW_BIN (priv->transition_bin), NULL);
 
     /* Avoid subfolder items showing up in grid view. */
     nautilus_view_model_expand_as_a_tree (priv->model, FALSE);
@@ -9925,6 +10040,11 @@ nautilus_files_view_change (NautilusFilesView *self,
      * actions and visible-columns). At the time of writing, there is no reason
      * to also update context menus. */
     nautilus_files_view_update_actions_state (self);
+
+    if (!priv->loading)
+    {
+        schedule_transition (self);
+    }
 }
 
 NautilusFilesView *

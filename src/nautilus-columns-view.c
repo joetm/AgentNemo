@@ -11,6 +11,7 @@
 #include "nautilus-name-cell.h"
 #include "nautilus-scheme.h"
 #include "nautilus-side-column.h"
+#include "nautilus-transition-bin.h"
 #include "nautilus-window-slot.h"
 
 /* Avoids loading every folder which is passed over with the arrow keys. */
@@ -52,6 +53,7 @@ struct _NautilusColumnsView
     guint child_column_timeout_id;
     guint scroll_tick_id;
     guint scroll_ticks_left;
+    AdwAnimation *scroll_animation;
 
     NautilusViewModel *connected_model;
 
@@ -228,10 +230,21 @@ scroll_to_end (GtkWidget     *widget,
     GtkWidget *scrolled_window = nautilus_list_base_get_scrolled_window (NAUTILUS_LIST_BASE (self));
     GtkAdjustment *adjustment = gtk_scrolled_window_get_hadjustment (GTK_SCROLLED_WINDOW (scrolled_window));
     gboolean is_rtl = gtk_widget_get_direction (widget) == GTK_TEXT_DIR_RTL;
+    double value = is_rtl ? 0 :
+                   gtk_adjustment_get_upper (adjustment) - gtk_adjustment_get_page_size (adjustment);
 
-    gtk_adjustment_set_value (adjustment,
-                              is_rtl ? 0 :
-                              gtk_adjustment_get_upper (adjustment) - gtk_adjustment_get_page_size (adjustment));
+    if (!nautilus_transitions_enabled (widget))
+    {
+        gtk_adjustment_set_value (adjustment, value);
+    }
+    else if (self->scroll_ticks_left == 1 && value != gtk_adjustment_get_value (adjustment))
+    {
+        /* The size of the contents is final now. */
+        adw_timed_animation_set_value_from (ADW_TIMED_ANIMATION (self->scroll_animation),
+                                            gtk_adjustment_get_value (adjustment));
+        adw_timed_animation_set_value_to (ADW_TIMED_ANIMATION (self->scroll_animation), value);
+        adw_animation_play (self->scroll_animation);
+    }
 
     if (--self->scroll_ticks_left > 0)
     {
@@ -243,8 +256,20 @@ scroll_to_end (GtkWidget     *widget,
 }
 
 static void
+on_scroll_animation_value (double   value,
+                           gpointer user_data)
+{
+    GtkWidget *scrolled_window = nautilus_list_base_get_scrolled_window (NAUTILUS_LIST_BASE (user_data));
+
+    gtk_adjustment_set_value (gtk_scrolled_window_get_hadjustment (GTK_SCROLLED_WINDOW (scrolled_window)),
+                              value);
+}
+
+static void
 schedule_scroll_to_end (NautilusColumnsView *self)
 {
+    adw_animation_pause (self->scroll_animation);
+
     /* The new columns are only allocated in the next frame. */
     self->scroll_ticks_left = 3;
     if (self->scroll_tick_id == 0)
@@ -303,6 +328,8 @@ set_child_directory (NautilusColumnsView *self,
                                  nautilus_side_column_get_directory (self->child_column) :
                                  NULL;
 
+    gboolean is_replacing = self->child_column != NULL;
+
     if (current == directory)
     {
         return;
@@ -316,8 +343,18 @@ set_child_directory (NautilusColumnsView *self,
 
     if (directory != NULL)
     {
+        NautilusTransitionBin *bin;
+
         self->child_column = create_side_column (self, directory);
-        add_column (self, GTK_WIDGET (self->child_column), self->frames->len);
+        bin = nautilus_transition_bin_new ();
+        adw_bin_set_child (ADW_BIN (bin), GTK_WIDGET (self->child_column));
+        add_column (self, GTK_WIDGET (bin), self->frames->len);
+        if (!is_replacing)
+        {
+            /* Not when moving through a list of folders, it'd be distracting. */
+            nautilus_transition_bin_prepare (bin, NAUTILUS_TRANSITION_SLIDE_IN);
+            nautilus_transition_bin_run (bin);
+        }
         schedule_scroll_to_end (self);
     }
 }
@@ -687,6 +724,11 @@ nautilus_columns_view_dispose (GObject *object)
         gtk_widget_remove_tick_callback (GTK_WIDGET (self), self->scroll_tick_id);
         self->scroll_tick_id = 0;
     }
+    if (self->scroll_animation != NULL)
+    {
+        adw_animation_pause (self->scroll_animation);
+        g_clear_object (&self->scroll_animation);
+    }
     g_clear_object (&self->pressed_file);
 
     G_OBJECT_CLASS (nautilus_columns_view_parent_class)->dispose (object);
@@ -767,6 +809,10 @@ nautilus_columns_view_init (NautilusColumnsView *self)
     add_column (self, self->overlay, 0);
     gtk_scrolled_window_set_policy (scrolled_window, GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
     gtk_scrolled_window_set_child (scrolled_window, self->box);
+
+    self->scroll_animation = adw_timed_animation_new (GTK_WIDGET (self), 0, 0, 220,
+                                                      adw_callback_animation_target_new (on_scroll_animation_value,
+                                                                                         self, NULL));
 
     /* In the capture phase, otherwise GtkListView would take the arrow keys. */
     controller = gtk_shortcut_controller_new ();

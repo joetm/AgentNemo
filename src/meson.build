@@ -132,6 +132,8 @@ libnautilus_sources = [
   'nautilus-side-column.h',
   'nautilus-sorted-list-base.c',
   'nautilus-sorted-list-base.h',
+  'nautilus-transition-bin.c',
+  'nautilus-transition-bin.h',
   'nautilus-treemap-layout.c',
   'nautilus-treemap-layout.h',
   'nautilus-scheme.c',

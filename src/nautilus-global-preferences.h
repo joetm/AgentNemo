@@ -134,6 +134,9 @@ typedef enum
 #define NAUTILUS_PREFERENCES_COLUMNS_VIEW_ZOOM_LEVEL "columns-view-zoom-level"
 #define NAUTILUS_PREFERENCES_COLUMNS_VIEW_COLUMN_WIDTH "columns-view-column-width"
 
+/* AgentNemo: animations between folders and views */
+#define NAUTILUS_PREFERENCES_SMOOTH_TRANSITIONS "smooth-transitions"
+
 /* AgentNemo: app-wide text size */
 #define NAUTILUS_PREFERENCES_FONT_SCALE "font-scale"
 

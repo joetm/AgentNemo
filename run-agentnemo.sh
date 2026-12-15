@@ -28,6 +28,10 @@ fi
 # The org.example.agentnemo settings schema is compiled into build/data.
 export GSETTINGS_SCHEMA_DIR="$PWD/build/data"
 
+# Thumbnails fail here, because only the installed app has an AppArmor profile.
+# Don't save that in ~/.cache/thumbnails/fail, or the installed app won't try.
+export AGENTNEMO_NO_SAVED_THUMBNAIL_FAILURES=1
+
 # Prints the program of the running AgentNemo, or nothing if there is none.
 running_binary() {
     local pid

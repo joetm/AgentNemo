@@ -18,8 +18,8 @@
 abi <abi/4.0>,
 include <tunables/global>
 
-# Covers an installed copy and the development build in this repository.
-profile agentnemo /{usr/bin,usr/local/bin,var/www/newnautilus/build/src}/agentnemo flags=(unconfined) {
+# Covers an installed copy only, not one which runs from a build folder.
+profile agentnemo /{usr/bin,usr/local/bin}/agentnemo flags=(unconfined) {
   userns,
 
   include if exists <local/agentnemo>

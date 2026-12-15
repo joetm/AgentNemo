@@ -84,11 +84,65 @@ static GHashTable *thumbnails_to_make_hash = NULL;
 /* The icons being currently thumbnailed. */
 static GHashTable *currently_thumbnailing_hash = NULL;
 
+/* AgentNemo: failed thumbnails, as URI -> mtime of the file. Only used if they
+ * must not be saved, see remember_failures_in_memory(). */
+static GHashTable *failed_thumbnails_hash = NULL;
+
 /* The number of currently running threads. */
 static guint running_threads = 0;
 
 /* The maximum number of threads allowed. */
 static guint max_threads = 0;
+
+/* Failed thumbnails are normally saved in ~/.cache/thumbnails/fail, so that no app
+ * tries them again. A build which runs without being installed has no AppArmor
+ * profile, so all its thumbnails may fail, and saving that would prevent the
+ * installed app from making them. run-agentnemo.sh sets this variable. */
+static gboolean
+remember_failures_in_memory (void)
+{
+    static int in_memory = -1;
+
+    if (in_memory == -1)
+    {
+        in_memory = g_strcmp0 (g_getenv ("AGENTNEMO_NO_SAVED_THUMBNAIL_FAILURES"), "1") == 0;
+    }
+
+    return in_memory;
+}
+
+static void
+remember_failure (const char *file_uri,
+                  time_t      mtime)
+{
+    gint64 *value = g_new (gint64, 1);
+
+    *value = mtime;
+
+    if (failed_thumbnails_hash == NULL)
+    {
+        failed_thumbnails_hash = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
+    }
+
+    g_hash_table_insert (failed_thumbnails_hash, g_strdup (file_uri), value);
+}
+
+/* Like saved failures, these don't count anymore once the file has changed. */
+static gboolean
+has_remembered_failure (const char *file_uri,
+                        time_t      mtime)
+{
+    gint64 *value;
+
+    if (failed_thumbnails_hash == NULL)
+    {
+        return FALSE;
+    }
+
+    value = g_hash_table_lookup (failed_thumbnails_hash, file_uri);
+
+    return value != NULL && *value == mtime;
+}
 
 static gboolean
 get_file_mtime (const char *file_uri,
@@ -314,6 +368,12 @@ nautilus_can_thumbnail (NautilusFile *file)
     uri = nautilus_file_get_uri (file);
     mtime = nautilus_file_get_mtime (file);
 
+    if (has_remembered_failure (uri, mtime))
+    {
+        g_free (uri);
+        return FALSE;
+    }
+
     factory = get_thumbnail_factory ();
     res = gnome_desktop_thumbnail_factory_can_thumbnail (factory,
                                                          uri,
@@ -534,12 +594,20 @@ thumbnail_generated_cb (GObject      *source_object,
         g_debug ("(Thumbnail Async Thread) Thumbnail failed: %s (%s)",
                  info->image_uri, error->message);
 
-        gnome_desktop_thumbnail_factory_create_failed_thumbnail_async (thumbnail_factory,
-                                                                       info->image_uri,
-                                                                       info->updated_file_mtime,
-                                                                       info->cancellable,
-                                                                       thumbnail_failed_cb,
-                                                                       info);
+        if (remember_failures_in_memory ())
+        {
+            remember_failure (info->image_uri, info->updated_file_mtime);
+            thumbnail_finalize (info);
+        }
+        else
+        {
+            gnome_desktop_thumbnail_factory_create_failed_thumbnail_async (thumbnail_factory,
+                                                                           info->image_uri,
+                                                                           info->updated_file_mtime,
+                                                                           info->cancellable,
+                                                                           thumbnail_failed_cb,
+                                                                           info);
+        }
     }
 
     nautilus_file_changed (file);
