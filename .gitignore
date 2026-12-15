@@ -1,0 +1,20 @@
+# Build output. It contains absolute paths of the machine it was built on.
+/build/
+/_build/
+/builddir/
+__pycache__/
+
+# Local tools and editors
+/.claude/
+/CLAUDE.local.md
+/.flatpak-builder/
+/.idea/
+/.vscode/
+*.swp
+*~
+
+# Never commit credentials
+.env
+.env.*
+*.key
+*.pem

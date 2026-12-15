@@ -1,0 +1,92 @@
+##############
+# Extensions #
+##############
+option(
+  'docs',
+  type: 'boolean',
+  value: false,
+  description: 'Build documentation for extension library',
+)
+option(
+  'extensions',
+  type: 'boolean',
+  value: true,
+  description: 'Build stock extensions',
+)
+option(
+  'introspection',
+  type: 'boolean',
+  value: true,
+  description: 'Build GObject introspection data for extension library',
+)
+##################
+# End extensions #
+##################
+
+############
+# Features #
+############
+option(
+  'packagekit',
+  type: 'boolean',
+  value: true,
+  description: 'Enable finding file type handlers using PackageKit',
+)
+option(
+  'selinux',
+  type: 'boolean',
+  value: false,
+  description: 'Enable SELinux context support in file properties dialog',
+)
+option(
+  'unity-launcher',
+  type: 'boolean',
+  value: false,
+  description: 'build with unity launcher support',
+)
+option(
+  'apparmor',
+  type: 'feature',
+  value: 'auto',
+  description: 'Install an AppArmor profile allowing user namespaces (needed for sandboxed thumbnailers on Ubuntu)',
+)
+option(
+  'apparmordir',
+  type: 'string',
+  value: '/etc/apparmor.d',
+  description: 'Directory to install the AppArmor profile into',
+)
+option(
+  'cloudproviders',
+  type: 'boolean',
+  value: true,
+  description: 'Enable the cloudproviders support',
+)
+################
+# End features #
+################
+
+###########
+# Testing #
+###########
+option(
+  'tests',
+  type: 'combo',
+  choices: [
+    'none',
+    'headless',
+    'all'
+  ],
+  value: 'headless',
+  description: 'Build selected tests',
+)
+###############
+# End testing #
+###############
+
+option(
+  'profile',
+  type: 'string',
+  value: '',
+  description: 'Build with specified application ID',
+)

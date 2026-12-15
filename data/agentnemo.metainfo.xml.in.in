@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>@appid@.desktop</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <name>@name@</name>
+  <summary>Access and organize files</summary>
+  <description>
+    <p>
+      @name@ is a file manager based on GNOME Files (Nautilus).
+      It provides a simple and integrated way of managing your files and browsing your file system.
+    </p>
+  </description>
+  <categories>
+    <category>System</category>
+  </categories>
+  <url type="homepage">https://example.org/agentnemo</url>
+  <launchable type="desktop-id">@appid@.desktop</launchable>
+  <!-- Copy-pastable release tag templates.
+  # For stable releases:
+    <release version="@release-version@" type="stable" date="YYYY-MM-DD"/>
+
+  # For Unstable (alpha, beta, rc) releases:
+    <release version="@release-version@" type="development" date="YYYY-MM-DD"/>
+
+  # Between releases (at post-release version bump):
+    <release version="@release-version@" date="@build-date@"/>
+  -->
+  <releases>
+    <release version="@release-version@" type="stable" date="2025-02-01"/>
+  </releases>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="org.example">
+    <name>The @name@ Developers</name>
+  </developer>
+  <translation type="gettext">nautilus</translation>
+  <kudos>
+    <kudo>HiDpiIcon</kudo>
+    <kudo>ModernToolkit</kudo>
+    <kudo>Notifications</kudo>
+    <kudo>SearchProvider</kudo>
+  </kudos>
+  <recommends>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </recommends>
+  <requires>
+    <display_length>360</display_length>
+  </requires>
+  <content_rating type="oars-1.1" />
+</component>

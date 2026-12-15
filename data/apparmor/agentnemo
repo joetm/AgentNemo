@@ -1,0 +1,26 @@
+# AppArmor profile for AgentNemo, modelled on Ubuntu's /etc/apparmor.d/nautilus.
+#
+# Ubuntu 24.04 blocks unprivileged user namespaces unless an app has a profile
+# that allows them. GNOME's thumbnailers run inside a bubblewrap (bwrap)
+# sandbox that needs one, so without this profile every thumbnail fails with
+# "bwrap: setting up uid map: Permission denied".
+#
+# The profile is otherwise unconfined: it only adds permission to create
+# user namespaces, exactly like the one Ubuntu ships for Nautilus.
+#
+# Install:
+#   sudo cp data/apparmor/agentnemo /etc/apparmor.d/agentnemo
+#   sudo apparmor_parser -r /etc/apparmor.d/agentnemo
+# Remove:
+#   sudo apparmor_parser -R /etc/apparmor.d/agentnemo
+#   sudo rm /etc/apparmor.d/agentnemo
+
+abi <abi/4.0>,
+include <tunables/global>
+
+# Covers an installed copy and the development build in this repository.
+profile agentnemo /{usr/bin,usr/local/bin,var/www/newnautilus/build/src}/agentnemo flags=(unconfined) {
+  userns,
+
+  include if exists <local/agentnemo>
+}

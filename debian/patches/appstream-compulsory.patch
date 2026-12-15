@@ -1,0 +1,22 @@
+From: Jeremy Bicha <jbicha@ubuntu.com>
+Date: Fri, 13 Apr 2018 20:57:30 +0200
+Subject: Set nautilus as unremovable in GNOME Software
+
+for GNOME and Unity users since it is a depends of ubuntu-desktop
+and gnome-software does not warn about uninstalling dependent packages
+---
+ data/org.gnome.Nautilus.metainfo.xml.in.in | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/data/org.gnome.Nautilus.metainfo.xml.in.in b/data/org.gnome.Nautilus.metainfo.xml.in.in
+index a30c951..3ede224 100644
+--- a/data/org.gnome.Nautilus.metainfo.xml.in.in
++++ b/data/org.gnome.Nautilus.metainfo.xml.in.in
+@@ -79,5 +79,7 @@
+   <requires>
+     <display_length>360</display_length>
+   </requires>
++  <compulsory_for_desktop>GNOME</compulsory_for_desktop>
++  <compulsory_for_desktop>Unity</compulsory_for_desktop>
+   <content_rating type="oars-1.1" />
+ </component>

@@ -1,0 +1,29 @@
+From: Jeremy Bicha <jbicha@debian.org>
+Date: Wed, 23 Feb 2022 08:06:34 -0500
+Subject: Restore backspace for going to parent folder
+
+This restores the behaviour from nautilus <= 3.4.
+---
+ src/nautilus-window.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/src/nautilus-window.c b/src/nautilus-window.c
+index af2c982..be4695a 100644
+--- a/src/nautilus-window.c
++++ b/src/nautilus-window.c
+@@ -1607,6 +1607,7 @@ const GActionEntry win_entries[] =
+     { .name = "forward", .activate = action_forward },
+     { .name = "back-n", .activate = action_back_n, .parameter_type = "u" },
+     { .name = "forward-n", .activate = action_forward_n, .parameter_type = "u" },
++    { .name = "backspaceup", .activate = action_up },
+     { .name = "up", .activate = action_up },
+     { .name = "down", .activate = action_down },
+     { .name = "current-location-menu", .activate = action_show_current_location_menu },
+@@ -1673,6 +1674,7 @@ nautilus_window_initialize_actions (NautilusWindow *window)
+     /* Only accessible by shorcuts */
+     nautilus_application_set_accelerators (app, "win.bookmark-current-location", ACCELS ("<control>d", "AddFavorite"));
+     nautilus_application_set_accelerator (app, "win.up", "<alt>Up");
++    nautilus_application_set_accelerator (app, "win.backspaceup", "BackSpace");
+     nautilus_application_set_accelerator (app, "win.down", "<alt>Down");
+     nautilus_application_set_accelerators (app, "win.go-home", ACCELS ("<alt>Home", "HomePage", "Start"));
+     nautilus_application_set_accelerator (app, "win.go-starred", "Favorites");

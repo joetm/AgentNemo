@@ -1,0 +1,85 @@
+Description: Use nautilus-sendto to send emails (triggered by right-click in
+ a file > Email) if it is installed, else fall back to default behavior, namely
+ use the portal.
+ .
+ Reason for it is that the portal doesn't cooperate with Thunderbird.
+ .
+ But if {nautilus_sendto installed && mailer is a snap && folder in selection},
+ do not present 'Email' option, as Nautilus then compresses the selected files
+ to a zip, which it creates in /tmp, to which a snap doesn't have access.
+Author: Nathan Pratta Teodosio <nathan.teodosio@canonical.com>
+Bug: https://gitlab.gnome.org/GNOME/nautilus/-/issues/2431
+Bug-Ubuntu: https://launchpad.net/bugs/2072569
+Bug-Ubuntu: https://launchpad.net/bugs/1996927
+Forwarded: not-needed
+
+--- a/src/nautilus-files-view.c
++++ b/src/nautilus-files-view.c
+@@ -4964,6 +4964,16 @@ nautilus_files_view_get_loading (NautilusFilesView *view)
+     return priv->loading;
+ }
+ 
++static gboolean
++dir_in_selection (GList *selection) {
++    for (GList *node = selection; node != NULL; node = node->next) {
++        if (nautilus_file_is_directory (NAUTILUS_FILE (node->data))) {
++            return TRUE;
++        }
++    }
++    return FALSE;
++}
++
+ /* home_dir_in_selection()
+  *
+  * Return TRUE if the home directory is in the selection.
+@@ -6583,4 +6583,21 @@
+     XdpParent *parent;
+     GtkWidget *toplevel;
++    g_autofree gchar *nst = NULL;
++    g_auto (GStrv) nst_argv = NULL;
++    g_autoptr (GStrvBuilder) strv_builder = NULL;
++
++    if ((nst = g_find_program_in_path ("nautilus-sendto")) != NULL)
++    {
++        strv_builder = g_strv_builder_new ();
++        /* I must prepend nautilus-sendto to the list of attachments */
++        g_strv_builder_add (strv_builder, nst);
++        for (size_t i = 0; attachments[i] != NULL; i++)
++        {
++            g_strv_builder_add (strv_builder, attachments[i]);
++        }
++        nst_argv = g_strv_builder_end (strv_builder);
++        g_spawn_async(NULL, nst_argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
++        return;
++    }
+
+     portal = xdp_portal_new ();
+@@ -7555,6 +7567,8 @@ real_update_actions_state (NautilusFilesView *view)
+     selection = nautilus_view_get_selection (NAUTILUS_VIEW (view));
+     selection_count = g_list_length (selection);
+     selection_contains_home_dir = home_dir_in_selection (selection);
++    gboolean selection_contains_dir = dir_in_selection (selection);
++    gboolean has_nautilus_sendto = g_find_program_in_path ("nautilus-sendto") != NULL;
+     selection_contains_recent = showing_recent_directory (view);
+     selection_contains_starred = showing_starred_directory (view);
+     selection_contains_search = nautilus_view_is_searching (NAUTILUS_VIEW (view));
+@@ -7586,6 +7599,7 @@ real_update_actions_state (NautilusFilesView *view)
+                                                         NAUTILUS_PREFERENCES_SHOW_CREATE_LINK);
+ 
+     app_info_mailto = g_app_info_get_default_for_uri_scheme ("mailto");
++    gboolean mailto_is_snap = g_str_match_string ("/snap", g_app_info_get_commandline (app_info_mailto), 0);
+ 
+     /* Right click actions
+      * Selection menu actions
+@@ -7740,7 +7754,10 @@ real_update_actions_state (NautilusFilesView *view)
+     action = g_action_map_lookup_action (G_ACTION_MAP (view_action_group),
+                                          "send-email");
+     g_simple_action_set_enabled (G_SIMPLE_ACTION (action),
+-                                 app_info_mailto != NULL);
++                                 app_info_mailto != NULL &&
++                                 (!selection_contains_dir ||
++                                  !mailto_is_snap ||
++                                  !has_nautilus_sendto));
+     action = g_action_map_lookup_action (G_ACTION_MAP (view_action_group),
+                                          "copy-to");
+     g_simple_action_set_enabled (G_SIMPLE_ACTION (action),

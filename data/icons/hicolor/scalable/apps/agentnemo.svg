@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AgentNemo app icon (placeholder artwork for the working title). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="back" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#155e75"/>
+      <stop offset="1" stop-color="#0e3f50"/>
+    </linearGradient>
+    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2aa1b8"/>
+      <stop offset="1" stop-color="#1b7f96"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f6d58a"/>
+      <stop offset="1" stop-color="#c8923a"/>
+    </linearGradient>
+  </defs>
+  <!-- shadow -->
+  <rect x="10" y="30" width="108" height="86" rx="10" fill="#000" opacity="0.18" transform="translate(0 4)"/>
+  <!-- folder back with tab -->
+  <path d="M18 18h30c4 0 6 2 8 5l4 6h50c4.4 0 8 3.6 8 8v66c0 4.4-3.6 8-8 8H18c-4.4 0-8-3.6-8-8V26c0-4.4 3.6-8 8-8z" fill="url(#back)"/>
+  <!-- paper -->
+  <rect x="20" y="34" width="88" height="40" rx="3" fill="#eef6f8"/>
+  <!-- folder front -->
+  <path d="M10 48c0-4.4 3.6-8 8-8h92c4.4 0 8 3.6 8 8v55c0 4.4-3.6 8-8 8H18c-4.4 0-8-3.6-8-8z" fill="url(#front)"/>
+  <path d="M10 104c0 4.4 3.6 7 8 7h92c4.4 0 8-2.6 8-7v1c0 4.4-3.6 8-8 8H18c-4.4 0-8-3.6-8-8z" fill="#0e3f50" opacity="0.5"/>
+  <!-- porthole ring -->
+  <circle cx="64" cy="76" r="25" fill="url(#brass)"/>
+  <circle cx="64" cy="76" r="19" fill="#0b2f3c"/>
+  <circle cx="64" cy="76" r="19" fill="none" stroke="#fff" stroke-opacity="0.15" stroke-width="2"/>
+  <!-- rivets -->
+  <g fill="#8a5d1f">
+    <circle cx="64" cy="54" r="1.8"/><circle cx="64" cy="98" r="1.8"/>
+    <circle cx="42" cy="76" r="1.8"/><circle cx="86" cy="76" r="1.8"/>
+    <circle cx="48.4" cy="60.4" r="1.8"/><circle cx="79.6" cy="60.4" r="1.8"/>
+    <circle cx="48.4" cy="91.6" r="1.8"/><circle cx="79.6" cy="91.6" r="1.8"/>
+  </g>
+  <!-- compass needle -->
+  <path d="M64 61l5 15h-10z" fill="#f05a4f"/>
+  <path d="M64 91l-5-15h10z" fill="#e8eef0"/>
+  <circle cx="64" cy="76" r="2.5" fill="url(#brass)"/>
+</svg>

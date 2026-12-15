@@ -1,0 +1,17 @@
+# This profile allows everything and only exists to give the
+# application a name instead of having the label "unconfined".
+#
+# It is needed on systems that restrict unprivileged user namespaces
+# (e.g. Ubuntu >= 23.10, kernel.apparmor_restrict_unprivileged_userns=1):
+# thumbnailers are run inside a bubblewrap sandbox, which fails without
+# the "userns" permission, so no thumbnails would be generated.
+
+abi <abi/4.0>,
+include <tunables/global>
+
+profile @name@ @attach@ flags=(unconfined) {
+  userns,
+
+  # Site-specific additions and overrides.  See local/README for details.
+  include if exists <local/@name@>
+}

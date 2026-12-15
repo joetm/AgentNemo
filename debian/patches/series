@@ -1,0 +1,11 @@
+skip-tracker-test.patch
+04_suppress_umount_in_ltsp.patch
+appstream-compulsory.patch
+ubuntu/unity_launcher_support.patch
+ubuntu/unity_icon_color.patch
+ubuntu/ubuntu_backspace_behaviour.patch
+ubuntu/shell-search-provider-implement-XUbuntuCancel-to-request-.patch
+ubuntu/nautilus-sendto.patch
+Revert-general-React-to-tracker-projects-rename.patch
+location-banner-Hide-Trash-banner-when-empty.patch
+location-banner-Fixup-update_trash_banner_visibility-call.patch

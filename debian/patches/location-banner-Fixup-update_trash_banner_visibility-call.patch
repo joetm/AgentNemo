@@ -1,0 +1,32 @@
+From: Alessandro Astone <alessandro.astone@canonical.com>
+Date: Thu, 17 Apr 2025 11:08:20 +0200
+Subject: location-banner: Fixup update_trash_banner_visibility callback
+
+Origin: upstream, https://gitlab.gnome.org/GNOME/nautilus/-/merge_requests/1738
+Bug: https://gitlab.gnome.org/GNOME/nautilus/-/issues/3844
+Bug-Ubuntu: https://launchpad.net/bugs/2130347
+
+Closes: https://gitlab.gnome.org/GNOME/nautilus/-/issues/3844
+---
+ src/nautilus-location-banner.c | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/src/nautilus-location-banner.c b/src/nautilus-location-banner.c
+index b31b04d..26a8f39 100644
+--- a/src/nautilus-location-banner.c
++++ b/src/nautilus-location-banner.c
+@@ -239,10 +239,10 @@ set_mode (AdwBanner                  *banner,
+             button_label = _("_Empty Trash…");
+             callback = G_CALLBACK (on_trash_clear_clicked);
+ 
+-            g_signal_connect_swapped (nautilus_trash_monitor_get (),
+-                                      "trash-state-changed",
+-                                      G_CALLBACK (update_trash_banner_visibility),
+-                                      banner);
++            g_signal_connect_object (nautilus_trash_monitor_get (),
++                                     "trash-state-changed",
++                                     G_CALLBACK (update_trash_banner_visibility),
++                                     banner, G_CONNECT_SWAPPED);
+             g_signal_connect_object (gnome_privacy_preferences,
+                                      "changed::remove-old-trash-files",
+                                      G_CALLBACK (on_remove_old_trash_files_changed),
